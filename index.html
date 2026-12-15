@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1e5aa8">
+<title>Control de Asistencia</title>
+<link rel="stylesheet" href="estilos.css">
+<script>
+function mostrarProblema(texto) {
+  var a = document.getElementById('app');
+  if (a && !a.querySelector('main, header')) {
+    a.innerHTML = '<p style="padding:1.2rem;font-family:sans-serif;color:#c0392b">' + texto + '</p>';
+  }
+}
+function falta(nombre) {
+  mostrarProblema('No se pudo cargar <b>' + nombre + '</b> o alguno de los archivos que usa (firebase-config.js o la conexión con Firebase). Revisa que todos estén en la misma carpeta que index.html y que haya internet. Abre la página desde su enlace de GitHub Pages, no con doble clic.');
+}
+window.addEventListener('error', function (e) {
+  mostrarProblema('Ocurrió un error al cargar la página: ' + e.message);
+});
+window.addEventListener('unhandledrejection', function (e) {
+  mostrarProblema('Ocurrió un error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
+});
+</script>
+</head>
+<body>
+<div id="app"><p style="padding:1.2rem;font-family:sans-serif">Cargando...</p></div>
+<div id="aviso" class="aviso" role="status"></div>
+<script type="module" src="datos.js" onerror="falta('datos.js')"></script>
+<script type="module" src="app.js" onerror="falta('app.js')"></script>
+</body>
+</html>
