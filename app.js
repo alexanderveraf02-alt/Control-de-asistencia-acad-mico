@@ -142,29 +142,57 @@ function sinDatos(texto) {
   $('#contenido').innerHTML = `<section class="tarjeta"><p class="vacio">${texto}</p></section>`;
 }
 
+let tipoUsuarios = 'estudiante';
+const TIPOS = [['estudiante', 'Estudiantes'], ['docente', 'Docentes'], ['admin', 'Administradores']];
+const SINGULAR = { estudiante: 'estudiante', docente: 'docente', admin: 'administrador' };
+
 function vistaUsuarios() {
   const e = Datos.e;
-  const lista = e.usuarios.slice().sort((a, b) => a.rol.localeCompare(b.rol) || (a.curso || '').localeCompare(b.curso || '', 'es') || porNombre(a, b));
-  $('#contenido').innerHTML = `<section class="tarjeta"><h2>Nuevo usuario</h2>
+  const deTipo = tipo => e.usuarios.filter(u => u.rol === tipo).sort(porNombre);
+  const fila = (u, extra) => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.cedula)}</td>${extra}
+    <td class="acciones">${u.id !== actual.id ? `<button class="mini peligro" data-borrar="${u.id}">Borrar</button>` : ''}</td></tr>`;
+  const tabla = (cols, filas) => filas.length
+    ? `<div class="tabla"><table><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}<th></th></tr></thead><tbody>${filas.join('')}</tbody></table></div>`
+    : '<p class="vacio">Todavía no hay registros.</p>';
+
+  let lista = '';
+  if (tipoUsuarios === 'estudiante') {
+    const alumnos = deTipo('estudiante');
+    const cursos = Array.from(new Set(alumnos.map(u => u.curso || 'SIN CURSO'))).sort((a, b) => a.localeCompare(b, 'es'));
+    lista = cursos.length
+      ? cursos.map(c => {
+        const grupo = alumnos.filter(u => (u.curso || 'SIN CURSO') === c);
+        return `<section class="tarjeta"><h2>Curso ${esc(c)} (${grupo.length})</h2>${tabla(['Nombre', 'Cédula'], grupo.map(u => fila(u, '')))}</section>`;
+      }).join('')
+      : '<section class="tarjeta"><p class="vacio">Todavía no hay estudiantes registrados.</p></section>';
+  } else if (tipoUsuarios === 'docente') {
+    const docentes = deTipo('docente');
+    const dicta = u => e.materias.filter(m => m.docenteId === u.id).sort(porCurso).map(m => m.nombre + ' (' + m.curso + ')').join(', ') || '-';
+    lista = `<section class="tarjeta"><h2>Docentes (${docentes.length})</h2>${tabla(['Nombre', 'Cédula', 'Materias que dicta'], docentes.map(u => fila(u, `<td>${esc(dicta(u))}</td>`)))}</section>`;
+  } else {
+    const admins = deTipo('admin');
+    lista = `<section class="tarjeta"><h2>Administradores (${admins.length})</h2>${tabla(['Nombre', 'Cédula'], admins.map(u => fila(u, '')))}</section>`;
+  }
+
+  const tabs = TIPOS.map(([k, titulo]) => `<button data-tipo="${k}" class="${k === tipoUsuarios ? 'activo' : ''}">${titulo} (${deTipo(k).length})</button>`).join('');
+  $('#contenido').innerHTML = `<nav class="menu" style="border:1px solid var(--borde);border-radius:12px;margin-bottom:1rem">${tabs}</nav>
+    <section class="tarjeta"><h2>Nuevo ${SINGULAR[tipoUsuarios]}</h2>
     <form id="formUsuario" class="rejilla">
-      <label>Tipo<select name="rol"><option value="estudiante">Estudiante</option><option value="docente">Docente</option><option value="admin">Administrador</option></select></label>
+      <input type="hidden" name="rol" value="${tipoUsuarios}">
       <label>Cédula (será su usuario)<input name="cedula" inputmode="numeric" pattern="[0-9]{6,13}" required></label>
-      <label class="ancho">Nombre completo<input name="nombre" required></label>
-      <label id="campoCurso">Curso<input name="curso" list="listaCursos" placeholder="Ej: 3RO BT A" autocomplete="off">${listaCursosHtml()}</label>
       <label>Clave inicial<input name="clave" minlength="6" required></label>
-      <div class="ancho"><button class="boton">Crear usuario</button></div>
+      <label class="ancho">Nombre completo<input name="nombre" required></label>
+      ${tipoUsuarios === 'estudiante' ? `<label class="ancho">Curso<input name="curso" list="listaCursos" placeholder="Ej: 3RO BT A" autocomplete="off" required>${listaCursosHtml()}</label>` : ''}
+      <div class="ancho"><button class="boton">Crear ${SINGULAR[tipoUsuarios]}</button></div>
     </form></section>
-    <section class="tarjeta"><h2>Usuarios registrados (${lista.length})</h2><div class="tabla"><table>
-    <thead><tr><th>Nombre</th><th>Cédula</th><th>Tipo</th><th>Curso</th><th></th></tr></thead><tbody>
-    ${lista.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.cedula)}</td><td>${ROLES[u.rol]}</td><td>${esc(u.curso || '-')}</td>
-      <td class="acciones">${u.id !== actual.id ? `<button class="mini peligro" data-borrar="${u.id}">Borrar</button>` : ''}</td></tr>`).join('')}
-    </tbody></table></div></section>`;
+    ${lista}`;
+
+  $$('[data-tipo]').forEach(b => b.onclick = () => {
+    tipoUsuarios = b.dataset.tipo;
+    vistaUsuarios();
+  });
 
   const form = $('#formUsuario');
-  const alternarCurso = () => { $('#campoCurso').style.display = form.elements.rol.value === 'estudiante' ? '' : 'none'; };
-  form.elements.rol.onchange = alternarCurso;
-  alternarCurso();
-
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
     const f = new FormData(form);
@@ -174,7 +202,7 @@ function vistaUsuarios() {
       cedula: f.get('cedula').trim(),
       nombre: f.get('nombre').trim(),
       clave: f.get('clave'),
-      curso: rol === 'estudiante' ? normalizar(f.get('curso')) : ''
+      curso: rol === 'estudiante' ? normalizar(f.get('curso') || '') : ''
     };
     if (rol === 'estudiante' && !datos.curso) return avisar('Escribe el curso del estudiante', true);
     try {
@@ -260,6 +288,20 @@ function informeCurso(curso) {
       return [a.fecha, m.nombre, docenteDe(m.docenteId), persona(a.estudianteId).nombre, estados[a.estado] || a.estado];
     });
 
+  const grupos = {};
+  e.asistencia.filter(a => ids.includes(a.materiaId)).forEach(a => {
+    const clave = a.fecha + '|' + a.materiaId;
+    const g = grupos[clave] || (grupos[clave] = { fecha: a.fecha, materiaId: a.materiaId, P: 0, F: 0, J: 0 });
+    if (g[a.estado] != null) g[a.estado]++;
+  });
+  const porDia = Object.values(grupos)
+    .sort((a, b) => b.fecha.localeCompare(a.fecha) || materia(a.materiaId).nombre.localeCompare(materia(b.materiaId).nombre, 'es'))
+    .map(g => {
+      const m = materia(g.materiaId);
+      const total = g.P + g.F + g.J;
+      return [g.fecha, m.nombre, docenteDe(m.docenteId), g.P, g.F, g.J, total, total ? Math.round(g.P / total * 100) + '%' : '-'];
+    });
+
   const notas = [];
   e.lecciones.filter(l => ids.includes(l.materiaId)).sort((a, b) => b.fecha.localeCompare(a.fecha)).forEach(l => {
     const m = materia(l.materiaId);
@@ -277,7 +319,8 @@ function informeCurso(curso) {
   return [
     { clave: 'materias', titulo: 'Materias y docentes', cols: ['Materia', 'Docente'], filas: ms.map(m => [m.nombre, docenteDe(m.docenteId)]) },
     { clave: 'estudiantes', titulo: 'Estudiantes', cols: ['Nombre', 'Cédula'], filas: alumnos.map(u => [u.nombre, u.cedula]) },
-    { clave: 'asistencia', titulo: 'Asistencia', cols: ['Fecha', 'Materia', 'Docente', 'Estudiante', 'Estado'], filas: asistencia },
+    { clave: 'asistencia-por-dia', titulo: 'Asistencia por día (cuántos asistieron)', cols: ['Fecha', 'Materia', 'Docente', 'Presentes', 'Faltas', 'Justificadas', 'Total', '% presentes'], filas: porDia },
+    { clave: 'asistencia', titulo: 'Asistencia detallada', cols: ['Fecha', 'Materia', 'Docente', 'Estudiante', 'Estado'], filas: asistencia },
     { clave: 'notas', titulo: 'Notas por lección', cols: ['Materia', 'Docente', 'Lección', 'Fecha', 'Estudiante', 'Nota'], filas: notas },
     { clave: 'resultados', titulo: 'Resultados finales', cols: ['Materia', 'Docente', 'Estudiante', 'Promedio', 'Estado'], filas: resultados }
   ];
@@ -388,12 +431,26 @@ function vistaAsistencia() {
       ${alumnos.map((a, i) => `<li><span>${i + 1}. ${esc(a.nombre)}</span><div class="opciones">
         ${[['P', 'Presente'], ['F', 'Falta'], ['J', 'Justificada']].map(([v, t]) => `<label class="op ${v}"><input type="radio" name="e_${a.id}" value="${v}" ${(reg[a.id] || 'P') === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}
       </div></li>`).join('')}</ul>
+      <p class="datos" id="conteo"></p>
       <button class="boton">Guardar asistencia</button></form>` : '<p class="vacio">No hay estudiantes registrados en este curso.</p>'}
     </section>`;
 
   $('#selMateria').onchange = ev => { sel.materia = ev.target.value; vistaAsistencia(); };
   $('#selFecha').onchange = ev => { sel.fecha = ev.target.value || hoy(); vistaAsistencia(); };
   const form = $('#formAsistencia');
+  if (form) {
+    const guardada = Object.keys(reg).length > 0;
+    const contar = () => {
+      const v = { P: 0, F: 0, J: 0 };
+      alumnos.forEach(a => {
+        const r = form.querySelector('input[name="e_' + a.id + '"]:checked');
+        if (r) v[r.value]++;
+      });
+      $('#conteo').innerHTML = `<strong>Presentes: ${v.P}</strong> · Faltas: ${v.F} · Justificadas: ${v.J} · Total: ${alumnos.length}${guardada ? '' : ' · Esta fecha todavía no se ha guardado'}`;
+    };
+    form.addEventListener('change', contar);
+    contar();
+  }
   if (form) form.addEventListener('submit', ev => {
     ev.preventDefault();
     const e = Datos.e;
@@ -401,6 +458,7 @@ function vistaAsistencia() {
     alumnos.forEach(a => e.asistencia.push({ id: m.id + '_' + sel.fecha + '_' + a.id, materiaId: m.id, fecha: sel.fecha, estudianteId: a.id, estado: new FormData(form).get('e_' + a.id) }));
     Datos.guardar();
     avisar('Asistencia guardada');
+    vistaAsistencia();
   });
 }
 
